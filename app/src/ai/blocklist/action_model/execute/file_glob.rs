@@ -5,6 +5,7 @@ use std::time::Duration;
 use futures::future::BoxFuture;
 use futures::FutureExt;
 use itertools::Itertools;
+use warp_util::path::ShellFamily;
 use warpui::r#async::FutureExt as AsyncFutureExt;
 use warpui::{AppContext, Entity, EntityId, ModelContext, ModelHandle, SingletonEntity};
 
@@ -287,12 +288,14 @@ async fn run_find_command(
     target_path: &str,
     session: &Session,
 ) -> anyhow::Result<FileGlobV2Result> {
+    let shell_family: ShellFamily = session.shell().shell_type().into();
+    let escaped_path = shell_family.shell_escape(target_path);
     // Build a find command with -name for each pattern
     let pattern_args = patterns
         .iter()
         .map(|pattern| format!(" -name '{pattern}'"))
         .join(" -o");
-    let find_command = format!("find \"{target_path}\" -type f {pattern_args}");
+    let find_command = format!("find {escaped_path} -type f {pattern_args}");
 
     let command_output = session
         .execute_command(
@@ -331,12 +334,14 @@ async fn run_powershell_get_childitem_command(
     target_path: &str,
     session: &Session,
 ) -> anyhow::Result<FileGlobV2Result> {
+    let shell_family = ShellFamily::PowerShell;
+    let escaped_path = shell_family.shell_escape(target_path);
     let pattern_args = patterns
         .iter()
         .map(|pattern| format!("'{pattern}'"))
         .join(",");
     let command = format!(
-        "Get-ChildItem -File -Recurse -Include {pattern_args} -Path \"{target_path}\" | ForEach-Object {{ $_.FullName }}"
+        "Get-ChildItem -File -Recurse -Include {pattern_args} -Path {escaped_path} | ForEach-Object {{ $_.FullName }}"
     );
 
     let command_output = session

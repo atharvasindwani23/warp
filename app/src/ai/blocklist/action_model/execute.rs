@@ -59,6 +59,7 @@ pub use suggest_prompt::PromptSuggestionExecutor;
 use upload_artifact::UploadArtifactExecutor;
 use use_computer::UseComputerExecutor;
 use warp_core::{execution_mode::AppExecutionMode, features::FeatureFlag};
+use warp_util::path::ShellFamily;
 
 #[cfg(feature = "local_fs")]
 use crate::util::openable_file_type::is_binary_file;
@@ -1293,10 +1294,12 @@ async fn read_binary_file_context(
 /// Returns true if the given path is a regular file on the session's filesystem.
 /// Runs a shell command on the session so it works for both local and remote sessions.
 async fn is_file_path(path: &str, session: &Session) -> bool {
+    let shell_family: ShellFamily = session.shell().shell_type().into();
+    let escaped_path = shell_family.shell_escape(path);
     let command = if session.shell().shell_type() == ShellType::PowerShell {
-        format!("if (Test-Path -PathType Leaf \"{path}\") {{ exit 0 }} else {{ exit 1 }}")
+        format!("if (Test-Path -PathType Leaf {escaped_path}) {{ exit 0 }} else {{ exit 1 }}")
     } else {
-        format!("test -f \"{path}\"")
+        format!("test -f {escaped_path}")
     };
     session
         .execute_command(&command, None, None, ExecuteCommandOptions::default())
@@ -1307,7 +1310,9 @@ async fn is_file_path(path: &str, session: &Session) -> bool {
 
 /// Returns true if git is installed and the given path is in a git repository.
 async fn is_git_repository(absolute_path: &str, session: &Session) -> anyhow::Result<bool> {
-    let git_command = format!("git -C \"{absolute_path}\" rev-parse");
+    let shell_family: ShellFamily = session.shell().shell_type().into();
+    let escaped_path = shell_family.shell_escape(absolute_path);
+    let git_command = format!("git -C {escaped_path} rev-parse");
     let command_output = session
         .execute_command(
             git_command.as_str(),
